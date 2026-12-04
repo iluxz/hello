@@ -153,6 +153,11 @@ const BLOCKERS = [
   { x1: -7.32, x2: -6.68, z1: -17.1, z2: -16.5, h: 0.5 },
   { x1: -0.32, x2: 0.32, z1: -17.1, z2: -16.5, h: 0.5 },
   { x1: 6.68, x2: 7.32, z1: -17.1, z2: -16.5, h: 0.5 },
+  // the hall's room dividers (doorways left open, obviously)
+  { x1: -3.62, x2: -3.38, z1: -24, z2: -17.2, h: 3.2 },
+  { x1: -3.62, x2: -3.38, z1: -15.8, z2: -12, h: 3.2 },
+  { x1: 3.38, x2: 3.62, z1: -24, z2: -17.2, h: 3.2 },
+  { x1: 3.38, x2: 3.62, z1: -15.8, z2: -12, h: 3.2 },
 ];
 // the door itself: shut = the doorway is sealed. open = the swung slab stands
 // in room 2's corner, and you can walk through the doorway.
@@ -168,10 +173,19 @@ const zoneHidden = { hall: true };   // zone 1 = first edition (deletable)
 // room expands into the hall of rooms
 const sit = { state: 'none', t: 0 };
 
-// the ceremony: buildup -> the most dramatic door opening ever -> settle
-const ceremony = { state: 'idle', t: 0, hue: 0, angle: 0 };
-const TINT_WHITE = [1, 1, 1];
-let tint = [1, 1, 1];
+// the door: it opens. that is the entire event. no fanfare.
+const ceremony = { angle: 0 };
+const tint = [1, 1, 1];   // the room is done changing color
+
+function openDoor() {
+  if (doorOpen) return;
+  doorOpen = true;
+}
+
+function updateCeremony(dt) {
+  const target = doorOpen ? 1.85 : 0;
+  ceremony.angle += (target - ceremony.angle) * Math.min(1, dt * 2.2);
+}
 
 /* ------------------------------------------------------------------- boot */
 function compile(src, type) {
@@ -274,6 +288,13 @@ function buildScene() {
     addBlob(2.6, 1.7, hx, HZ - 0.4, 'hall');
     addBlob(1.05, 1.05, hx, chz, 'hall');
   }
+
+  // walls between the hall's rooms, with doorways — rooms, not a warehouse
+  for (const px of [-3.5, 3.5]) {
+    addBox(0.1, ROOM.h, 6.8, px, ROOM.h / 2, -20.6, wall, 'hall');   // z -24..-17.2
+    addBox(0.1, ROOM.h, 3.8, px, ROOM.h / 2, -13.9, wall, 'hall');   // z -15.8..-12
+    addBox(0.1, ROOM.h - 2.2, 1.4, px, 2.2 + (ROOM.h - 2.2) / 2, -16.5, wall, 'hall'); // lintel
+  }
 }
 
 function resize() {
@@ -332,70 +353,6 @@ addEventListener('mousemove', (e) => {
   pitch = Math.max(-1.5, Math.min(1.5, pitch));
 });
 
-/* -------------------------------------------------------- the ceremony */
-function startCeremony() {
-  if (ceremony.state !== 'idle') return;
-  ceremony.state = 'buildup';
-  ceremony.t = 0;
-  ceremony.hue = Math.random();
-}
-
-function updateCeremony(dt) {
-  const flash = document.getElementById('flash');
-  if (ceremony.state === 'idle') { flash.style.opacity = 0; return; }
-  ceremony.t += dt;
-
-  // during the show the colors own the ENTIRE screen
-  const rgb = (v) => Math.max(0, Math.min(255, Math.round(v * 225)));
-  flash.style.background = `rgb(${rgb(tint[0])}, ${rgb(tint[1])}, ${rgb(tint[2])})`;
-
-  if (ceremony.state === 'buildup') {
-    // the air gets nervous
-    shake = Math.min(0.6, shake + dt * 0.9);
-    const pulse = Math.max(0, Math.sin(ceremony.t * 6)) ** 2;
-    flash.style.opacity = (pulse * 0.12).toFixed(3);
-    tint = [1 + pulse * 0.1, 1 + pulse * 0.1, 1 + pulse * 0.16];
-    if (ceremony.t >= 1.1) {
-      ceremony.state = 'burst';
-      ceremony.t = 0;
-      // the greeting announces itself instantly and pulses through the intro
-      document.getElementById('hello2').className = 'show';
-      document.getElementById('hello').style.opacity = 0; // gone. forever.
-    }
-    return;
-  }
-
-  if (ceremony.state === 'burst') {
-    // THE DOOR. THE COLORS. THE DRAMA.
-    shake = 1.6;
-    const p = Math.min(1, ceremony.t / 2.1);
-    ceremony.angle = 1.85 * (1 - Math.pow(1 - p, 3));   // eased swing
-    ceremony.hue += dt * 0.55;                           // rapid color cycling
-    tint = hsv(ceremony.hue, 0.62, 1.12);
-    const strobe = Math.max(0, Math.sin(ceremony.t * 21)) ** 3;
-    flash.style.opacity = (strobe * 0.62).toFixed(3);
-    if (ceremony.t >= 3.0) {
-      ceremony.state = 'settle';
-      ceremony.t = 0;
-      doorOpen = true;
-      document.getElementById('hello2').className = 'out'; // the intro ends
-    }
-    return;
-  }
-
-  if (ceremony.state === 'settle') {
-    shake = Math.max(0, shake - dt * 1.6);
-    const k = Math.min(1, dt * 2.2);
-    tint = [tint[0] + (1 - tint[0]) * k, tint[1] + (1 - tint[1]) * k, tint[2] + (1 - tint[2]) * k];
-    flash.style.opacity = Math.max(0, 0.3 - ceremony.t * 0.4);
-    if (ceremony.t >= 1.4) {
-      ceremony.state = 'done';
-      tint = [1, 1, 1];
-      flash.style.opacity = 0;
-    }
-  }
-}
-
 function doorModel() {
   // hinge on the left edge, swinging away from the player.
   // the slab sits from floor to lintel: center at door height, left edge at the hinge
@@ -433,11 +390,9 @@ function updateSit(dt) {
 
   if (sit.state === 'closing') {
     // behind you, offscreen: the door shuts
-    ceremony.angle *= Math.max(0, 1 - dt * 3);
+    if (doorOpen) doorOpen = false;
     if (sit.t > 1) {
-      ceremony.angle = 0;
-      doorOpen = false;
-      zoneHidden[1] = true;      // the first edition is deleted. offscreen. forever.
+      zoneHidden[1] = true;       // the first edition is deleted. offscreen. forever.
       zoneHidden['hall'] = false; // and the rest of the building appears
       sit.state = 'expanding';
       sit.t = 0;
@@ -533,9 +488,9 @@ function move(dt) {
   const bobY = Math.sin(bob * 2) * 0.017 * Math.min(1, moving / speed) * (grounded ? 1 : 0);
   eye.y = 1.65 + jumpY + bobY;
 
-  // the door notices you
+  // the door opens when you get close. nothing else happens.
   const d = Math.hypot(eye.x - DOOR.x, eye.z - (DOOR.z + 1.2));
-  if (ceremony.state === 'idle' && d < 2.1) startCeremony();
+  if (!doorOpen && d < 2.1) openDoor();
 
   // the chair invites you. it knows what it does.
   const nearChair = Math.hypot(eye.x, eye.z + 7.82) < 1.5 && sit.state === 'none' && !expanded;

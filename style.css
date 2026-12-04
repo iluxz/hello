@@ -16,76 +16,18 @@ html, body { height: 100%; overflow: hidden; background: #f1f0ee; }
   background: radial-gradient(ellipse at center, transparent 52%, rgba(40, 40, 48, 0.16) 100%);
 }
 
-/* the strobe for the door ceremony */
-#flash {
-  position: fixed; inset: 0; pointer-events: none; z-index: 5;
-  background: #fff; opacity: 0;
-}
-
 #hello {
-  position: fixed; inset: 0; z-index: 3;
-  display: flex; align-items: center; justify-content: center;
+  position: fixed; top: 26px; left: 0; right: 0; z-index: 3;
+  text-align: center;
   pointer-events: none;
-  font: 300 clamp(64px, 12vw, 190px)/1 Georgia, 'Times New Roman', serif;
-  letter-spacing: .04em;
+  font: 300 clamp(17px, 2.2vw, 25px)/1 Georgia, 'Times New Roman', serif;
+  letter-spacing: .18em;
   color: rgba(40, 40, 48, 0);
-  transition: color 25s linear, opacity 1.2s ease;
+  transition: color 25s linear;
   user-select: none;
 }
 
-#hello2 {
-  position: fixed; inset: 0; z-index: 3;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 10px; pointer-events: none;
-  opacity: 0;
-  user-select: none;
-}
-#hello2.show {
-  opacity: 1;
-  animation: helloPulse .55s ease-in-out infinite;
-}
-#hello2.out {
-  opacity: 0; transition: opacity .9s ease; animation: none;
-}
-@keyframes helloPulse {
-  0%, 100% { transform: scale(1) rotate(0deg); opacity: 1; }
-  25% { transform: scale(1.24) rotate(-.8deg); opacity: .5; }
-  50% { transform: scale(.92) rotate(.8deg); opacity: 1; }
-  75% { transform: scale(1.16) rotate(-.5deg); opacity: .65; }
-}
-#hello2.show .big {
-  animation: popIn .35s cubic-bezier(.2, .9, .2, 1), glitch 240ms steps(2) infinite;
-  text-shadow:
-    4px 0 rgba(255, 0, 80, .85),
-    -4px 0 rgba(0, 220, 255, .85),
-    0 0 48px rgba(255, 255, 255, .4);
-}
-#hello2.show .sub {
-  animation: subFlash .38s steps(2) infinite;
-}
-@keyframes popIn {
-  from { transform: scale(5.5); opacity: 0; filter: blur(6px); }
-  60% { transform: scale(.88); filter: blur(0); }
-  to { transform: scale(1); opacity: 1; }
-}
-@keyframes glitch {
-  0% { transform: translate(0, 0); text-shadow: 4px 0 rgba(255, 0, 80, .85), -4px 0 rgba(0, 220, 255, .85); }
-  50% { transform: translate(2px, -2px); text-shadow: -5px 1px rgba(255, 0, 80, .85), 5px -1px rgba(0, 220, 255, .85); }
-}
-@keyframes subFlash {
-  0% { color: rgba(40, 40, 48, .5); letter-spacing: .62em; }
-  50% { color: rgba(255, 255, 255, .95); letter-spacing: .95em; }
-}
-#hello2 .big {
-  font: 300 clamp(70px, 13vw, 210px)/1 Georgia, 'Times New Roman', serif;
-  letter-spacing: .04em;
-  color: rgba(40, 40, 48, .85);
-}
-#hello2 .sub {
-  font: 400 clamp(13px, 1.8vw, 22px)/1 Consolas, monospace;
-  letter-spacing: .62em; text-indent: .62em;
-  color: rgba(40, 40, 48, .5);
-}
+/* the second edition text and its effects are retired. the door just opens. */
 
 #hint {
   position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%);
