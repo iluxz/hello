@@ -124,11 +124,13 @@ void main() {
 let canvas, gl, prog, sprog, loc = {}, sloc = {};
 let meshes = [];        // { geo, model, color, shadow }
 let doorMesh = null;    // drawn with its own animated model
+let doorHandle = null;  // the handle, in the door's frame
 let W = 0, H = 0, dpr = 1;
 
 const eye = { x: 0, y: 1.65, z: 3.1 };
 let yaw = 0, pitch = -0.06;
 let vx = 0, vz = 0;
+let vy = 0, jumpY = 0, grounded = true;
 let bob = 0;
 let shake = 0;
 const keys = {};
@@ -136,13 +138,12 @@ const keys = {};
 const ROOM = { w: 9, h: 3.2, d: 9 };
 const DOOR = { x: 0, z: -4.5, w: 1.24, h: 2.2 };
 const BLOCKERS = [
-  { x1: -0.95, x2: 0.95, z1: -1.05, z2: 0.25 },   // table (room 1)
-  { x1: -0.32, x2: 0.32, z1: 0.85, z2: 1.5 },     // chair (room 1)
-  { x1: -0.95, x2: 0.95, z1: -10.05, z2: -8.75 }, // table (room 2)
-  { x1: -0.32, x2: 0.32, z1: -10.45, z2: -9.9 },  // chair (room 2)
+  { x1: -0.95, x2: 0.95, z1: -1.05, z2: 0.25, h: 0.83 },   // table (room 1) — standable
+  { x1: -0.32, x2: 0.32, z1: 0.85, z2: 1.5, h: 0.5 },      // chair (room 1) — standable
+  { x1: -0.95, x2: 0.95, z1: -10.05, z2: -8.75, h: 0.83 }, // table (room 2)
+  { x1: -0.32, x2: 0.32, z1: -10.45, z2: -9.9, h: 0.5 },   // chair (room 2)
 ];
 let doorOpen = false;
-let started2 = false;
 
 // the ceremony: buildup -> the most dramatic door opening ever -> settle
 const ceremony = { state: 'idle', t: 0, hue: 0, angle: 0 };
@@ -205,8 +206,8 @@ function buildScene() {
 
   // the door itself (its own mesh — it swings)
   doorMesh = { geo: upload(boxGeo(DOOR.w, DOOR.h, 0.09)), color: [0.32, 0.24, 0.19] };
-  // a small handle
-  addBox(0.06, 0.06, 0.16, DOOR.w / 2 - 0.18, 1.1, DOOR.z + 0.1, [0.75, 0.68, 0.45]);
+  // the handle rides in the door's own frame so it swings with it
+  doorHandle = { geo: upload(boxGeo(0.06, 0.06, 0.16)), color: [0.75, 0.68, 0.45] };
 
   // furniture, twice, because second edition
   const furnishing = (cz, flip) => {
@@ -246,6 +247,24 @@ canvas = document.getElementById('gl');
 canvas.addEventListener('click', () => {
   canvas.requestPointerLock && canvas.requestPointerLock();
   document.getElementById('hint').classList.add('gone');
+  startAmbience();
+});
+
+// the room hums. the browser only lets sound start after a click, which is
+// convenient, because the first click is also how you commit to being here.
+function startAmbience() {
+  if (startAmbience.done) return;
+  startAmbience.done = true;
+  const a = new Audio('assets/ambience.mp3');
+  a.loop = true;
+  a.volume = 0.32;
+  a.play().catch(() => { startAmbience.done = false; });
+  startAmbience.audio = a;
+}
+addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() === 'm' && startAmbience.audio) {
+    startAmbience.audio.muted = !startAmbience.audio.muted;
+  }
 });
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== canvas) return;
@@ -277,7 +296,13 @@ function updateCeremony(dt) {
     const pulse = Math.max(0, Math.sin(ceremony.t * 6)) ** 2;
     flash.style.opacity = (pulse * 0.12).toFixed(3);
     tint = [1 + pulse * 0.1, 1 + pulse * 0.1, 1 + pulse * 0.16];
-    if (ceremony.t >= 1.1) { ceremony.state = 'burst'; ceremony.t = 0; }
+    if (ceremony.t >= 1.1) {
+      ceremony.state = 'burst';
+      ceremony.t = 0;
+      // the greeting announces itself instantly and pulses through the intro
+      document.getElementById('hello2').className = 'show';
+      document.getElementById('hello').style.opacity = 0; // gone. forever.
+    }
     return;
   }
 
@@ -290,7 +315,12 @@ function updateCeremony(dt) {
     tint = hsv(ceremony.hue, 0.62, 1.12);
     const strobe = Math.max(0, Math.sin(ceremony.t * 21)) ** 3;
     flash.style.opacity = (strobe * 0.62).toFixed(3);
-    if (ceremony.t >= 3.0) { ceremony.state = 'settle'; ceremony.t = 0; doorOpen = true; }
+    if (ceremony.t >= 3.0) {
+      ceremony.state = 'settle';
+      ceremony.t = 0;
+      doorOpen = true;
+      document.getElementById('hello2').className = 'out'; // the intro ends
+    }
     return;
   }
 
@@ -344,6 +374,9 @@ function move(dt) {
   }
 
   for (const b of BLOCKERS) {
+    // furniture only blocks you while your feet are below its top — above it,
+    // you are standing on it
+    if (jumpY >= b.h - 0.12) continue;
     if (nx > b.x1 - lim && nx < b.x2 + lim && nz > b.z1 - lim && nz < b.z2 + lim) {
       const dl = Math.abs(nx - (b.x1 - lim));
       const dr = Math.abs((b.x2 + lim) - nx);
@@ -359,20 +392,35 @@ function move(dt) {
   eye.x = nx;
   eye.z = nz;
 
+  // jumping: because even a room this empty deserves airtime
+  if (keys[' '] && grounded) { vy = 7.2; grounded = false; }
+  vy = Math.max(-40, vy - 22 * dt);
+  jumpY += vy * dt;
+
+  // the ground under your feet: the floor, or a table you landed on
+  let groundY = 0;
+  for (const b of BLOCKERS) {
+    const cx = (b.x1 + b.x2) / 2, cz = (b.z1 + b.z2) / 2;
+    if (Math.abs(eye.x - cx) < (b.x2 - b.x1) / 2 && Math.abs(eye.z - cz) < (b.z2 - b.z1) / 2) {
+      groundY = Math.max(groundY, b.h);
+    }
+  }
+  if (jumpY <= groundY && vy <= 0) {
+    jumpY = groundY;
+    vy = 0;
+    grounded = true;
+  } else if (jumpY > groundY + 0.01) {
+    grounded = false;
+  }
+
   const moving = Math.hypot(vx, vz);
   bob += dt * (4 + moving * 1.6);
-  eye.y = 1.65 + Math.sin(bob * 2) * 0.017 * Math.min(1, moving / speed);
+  const bobY = Math.sin(bob * 2) * 0.017 * Math.min(1, moving / speed) * (grounded ? 1 : 0);
+  eye.y = 1.65 + jumpY + bobY;
 
   // the door notices you
   const d = Math.hypot(eye.x - DOOR.x, eye.z - (DOOR.z + 1.2));
   if (ceremony.state === 'idle' && d < 2.1) startCeremony();
-
-  // second edition begins
-  if (eye.z < -5.2 && !started2) {
-    started2 = true;
-    document.getElementById('hello').style.opacity = 0;
-    document.getElementById('hello2').style.opacity = 1;
-  }
 }
 
 function render() {
@@ -401,10 +449,14 @@ function render() {
     gl.uniform3fv(loc.uColor, m.color);
     drawMesh(m.geo, loc);
   }
-  // the door, mid-swing
-  gl.uniformMatrix4fv(loc.uModel, false, doorModel());
+  // the door, mid-swing — handle riding along in its frame
+  const dm = doorModel();
+  gl.uniformMatrix4fv(loc.uModel, false, dm);
   gl.uniform3fv(loc.uColor, doorMesh.color);
   drawMesh(doorMesh.geo, loc);
+  gl.uniformMatrix4fv(loc.uModel, false, m4mul(dm, m4trans(DOOR.w / 2 - 0.18, 0, 0.1)));
+  gl.uniform3fv(loc.uColor, doorHandle.color);
+  drawMesh(doorHandle.geo, loc);
 
   gl.useProgram(sprog);
   gl.uniformMatrix4fv(sloc.uProj, false, proj);
