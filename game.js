@@ -138,6 +138,10 @@ const keys = {};
 const ROOM = { w: 9, h: 3.2, d: 9 };
 const DOOR = { x: 0, z: -4.5, w: 1.24, h: 2.2 };
 const BLOCKERS = [
+  // room side walls. the boundary clamp stops covering these once the hall
+  // expands — that is how people were phasing through walls.
+  { x1: -4.62, x2: -4.38, z1: -13.65, z2: 4.5, h: 3.2 },
+  { x1: 4.38, x2: 4.62, z1: -13.65, z2: 4.5, h: 3.2 },
   // the shared wall — solid, full height, except where the door is
   { x1: -4.5, x2: -0.62, z1: -4.62, z2: -4.38, h: 3.2 },
   { x1: 0.62, x2: 4.5, z1: -4.62, z2: -4.38, h: 3.2 },
@@ -153,19 +157,19 @@ const BLOCKERS = [
   { x1: -7.32, x2: -6.68, z1: -17.1, z2: -16.5, h: 0.5 },
   { x1: -0.32, x2: 0.32, z1: -17.1, z2: -16.5, h: 0.5 },
   { x1: 6.68, x2: 7.32, z1: -17.1, z2: -16.5, h: 0.5 },
-  // the hall's room dividers (doorways left open, obviously)
-  { x1: -3.62, x2: -3.38, z1: -24, z2: -17.2, h: 3.2 },
-  { x1: -3.62, x2: -3.38, z1: -15.8, z2: -12, h: 3.2 },
-  { x1: 3.38, x2: 3.62, z1: -24, z2: -17.2, h: 3.2 },
-  { x1: 3.38, x2: 3.62, z1: -15.8, z2: -12, h: 3.2 },
-  // the hall's front wall, beside the room-2 opening (the old junction gaps)
-  { x1: -10.5, x2: -3.5, z1: -12.1, z2: -11.9, h: 3.2 },
-  { x1: 3.5, x2: 10.5, z1: -12.1, z2: -11.9, h: 3.2 },
+  // the hall's room dividers (doorways left open, obviously) — they stop at
+  // the panel line, before room 2
+  { x1: -3.62, x2: -3.38, z1: -24.1, z2: -17.15, h: 3.2 },
+  { x1: -3.62, x2: -3.38, z1: -15.85, z2: -13.45, h: 3.2 },
+  { x1: 3.38, x2: 3.62, z1: -24.1, z2: -17.15, h: 3.2 },
+  { x1: 3.38, x2: 3.62, z1: -15.85, z2: -13.45, h: 3.2 },
+  // the hall's front wall, at the panel line, beside the room-2 opening
+  { x1: -10.5, x2: -3.5, z1: -13.7, z2: -13.45, h: 3.2 },
+  { x1: 3.5, x2: 10.5, z1: -13.7, z2: -13.45, h: 3.2 },
 ];
-// the door itself: shut = the doorway is sealed. open = the swung slab stands
-// in room 2's corner, and you can walk through the doorway.
+// shut = the doorway is sealed. open = the door stands at 90 degrees.
 const DOOR_SHUT = { x1: -0.62, x2: 0.62, z1: -4.62, z2: -4.38, h: 3.2 };
-const DOOR_OPEN = { x1: -1.35, x2: -0.42, z1: -5.95, z2: -4.4, h: 3.2 };
+const DOOR_OPEN = { x1: -0.75, x2: -0.49, z1: -5.85, z2: -4.35, h: 3.2 };
 let doorOpen = false;
 let expanded = false;          // the room has expanded into the hall
 let wallPanels = [];
@@ -186,7 +190,8 @@ function openDoor() {
 }
 
 function updateCeremony(dt) {
-  const target = doorOpen ? 1.85 : 0;
+  // the door opens a quarter turn. it stays a door.
+  const target = doorOpen ? Math.PI / 2 : 0;
   ceremony.angle += (target - ceremony.angle) * Math.min(1, dt * 2.2);
 }
 
@@ -230,26 +235,31 @@ function buildScene() {
   const woodDark = [0.42, 0.27, 0.15];
 
   const roomShell = (cz, zone) => {
-    addBox(ROOM.w, 0.1, ROOM.d, 0, -0.05, cz, floorC, zone);
-    addBox(ROOM.w, 0.1, ROOM.d, 0, ROOM.h + 0.05, cz, ceil, zone);
+    // floors/ceiling reach slightly past the walls so the corners are solid,
+    // but the walls themselves end exactly where they should.
+    addBox(ROOM.w + 0.1, 0.1, ROOM.d + 0.1, 0, -0.05, cz, floorC, zone);
+    addBox(ROOM.w + 0.1, 0.1, ROOM.d + 0.1, 0, ROOM.h + 0.05, cz, ceil, zone);
     addBox(0.1, ROOM.h, ROOM.d, -ROOM.w / 2, ROOM.h / 2, cz, wall, zone);
     addBox(0.1, ROOM.h, ROOM.d, ROOM.w / 2, ROOM.h / 2, cz, wall, zone);
   };
   roomShell(0, 1);      // room 1 — first edition
   roomShell(-9, 2);     // room 2 — second edition
 
+  // room 1's front wall (room 2's front is the shared wall)
+  addBox(ROOM.w + 0.1, ROOM.h, 0.1, 0, ROOM.h / 2, 4.55, wall, 1);
+
   // the shared wall has a hole where the door lives
-  addBox(3.88, ROOM.h, 0.1, -2.56, ROOM.h / 2, DOOR.z, wall, 2);
-  addBox(3.88, ROOM.h, 0.1, 2.56, ROOM.h / 2, DOOR.z, wall, 2);
-  addBox(DOOR.w, ROOM.h - DOOR.h, 0.1, 0, DOOR.h + (ROOM.h - DOOR.h) / 2, DOOR.z, wall, 2);
+  addBox(3.93, ROOM.h, 0.1, -2.585, ROOM.h / 2, DOOR.z, wall, 2);
+  addBox(3.93, ROOM.h, 0.1, 2.585, ROOM.h / 2, DOOR.z, wall, 2);
+  addBox(1.34, ROOM.h - DOOR.h, 0.1, 0, DOOR.h + (ROOM.h - DOOR.h) / 2, DOOR.z, wall, 2);
 
   // room 2's back wall = two panels that slide apart when the room expands
   wallPanels = [
-    { geo: upload(boxGeo(4.5, ROOM.h, 0.1)), color: wall, side: -1 },
-    { geo: upload(boxGeo(4.5, ROOM.h, 0.1)), color: wall, side: 1 },
+    { geo: upload(boxGeo(4.55, ROOM.h, 0.1)), color: wall, side: -1 },
+    { geo: upload(boxGeo(4.55, ROOM.h, 0.1)), color: wall, side: 1 },
   ];
 
-  // the door itself (its own mesh — it swings)
+  // the door itself (its own mesh — it swings a quarter turn)
   doorMesh = { geo: upload(boxGeo(DOOR.w, DOOR.h, 0.09)), color: [0.32, 0.24, 0.19] };
   // the handle rides in the door's own frame so it swings with it
   doorHandle = { geo: upload(boxGeo(0.06, 0.06, 0.16)), color: [0.75, 0.68, 0.45] };
@@ -272,12 +282,13 @@ function buildScene() {
   furnishing(-9, 2);
 
   // the hall beyond room 2's back wall — hidden until the room expands.
-  // three more rooms' worth of furniture, waiting politely.
-  const HZ = -18;
-  addBox(21, 0.1, 12, 0, -0.05, HZ, floorC, 'hall');
-  addBox(21, 0.1, 12, 0, ROOM.h + 0.05, HZ, ceil, 'hall');
-  addBox(0.1, ROOM.h, 12, -10.5, ROOM.h / 2, HZ, wall, 'hall');
-  addBox(0.1, ROOM.h, 12, 10.5, ROOM.h / 2, HZ, wall, 'hall');
+  // it starts exactly at the panel line (z -13.5): room 2 and the hall never
+  // share floor, so no wall can ever clip into the other's rooms.
+  const HZ = -18.75;
+  addBox(21, 0.1, 10.5, 0, -0.05, HZ, floorC, 'hall');
+  addBox(21, 0.1, 10.5, 0, ROOM.h + 0.05, HZ, ceil, 'hall');
+  addBox(0.1, ROOM.h, 10.5, -10.5, ROOM.h / 2, HZ, wall, 'hall');
+  addBox(0.1, ROOM.h, 10.5, 10.5, ROOM.h / 2, HZ, wall, 'hall');
   addBox(21, ROOM.h, 0.1, 0, ROOM.h / 2, -24, wall, 'hall');
   for (const hx of [-7, 0, 7]) {
     addBox(1.9, 0.09, 1.05, hx, 0.78, HZ - 0.4, wood, 'hall');
@@ -292,17 +303,18 @@ function buildScene() {
     addBlob(1.05, 1.05, hx, chz, 'hall');
   }
 
-  // walls between the hall's rooms, with doorways — rooms, not a warehouse
+  // walls between the hall's rooms, with doorways. everything stops at the
+  // panel line (z -13.5) — past that is room 2, and walls belong in the hall.
   for (const px of [-3.5, 3.5]) {
-    addBox(0.1, ROOM.h, 6.8, px, ROOM.h / 2, -20.6, wall, 'hall');   // z -24..-17.2
-    addBox(0.1, ROOM.h, 3.8, px, ROOM.h / 2, -13.9, wall, 'hall');   // z -15.8..-12
-    addBox(0.1, ROOM.h - 2.2, 1.4, px, 2.2 + (ROOM.h - 2.2) / 2, -16.5, wall, 'hall'); // lintel
+    addBox(0.1, ROOM.h, 6.85, px, ROOM.h / 2, -20.625, wall, 'hall');  // z -24.05..-17.2
+    addBox(0.1, ROOM.h, 2.25, px, ROOM.h / 2, -14.675, wall, 'hall');  // z -15.8..-13.55
+    addBox(0.1, ROOM.h - 2.2, 1.5, px, 2.2 + (ROOM.h - 2.2) / 2, -16.5, wall, 'hall'); // lintel
   }
 
-  // the hall's front wall — everything except the opening into room 2.
-  // without these the junction wedges gape open at the skybox.
-  addBox(7, ROOM.h, 0.1, -7, ROOM.h / 2, -12, wall, 'hall');   // x -10.5..-3.5, meets the divider
-  addBox(7, ROOM.h, 0.1, 7, ROOM.h / 2, -12, wall, 'hall');    // x 3.5..10.5
+  // the hall's front wall — seals the side rooms at the panel line. the only
+  // way in is through the sliding panels (middle) or the doorways (sides).
+  addBox(7, ROOM.h, 0.1, -7, ROOM.h / 2, -13.58, wall, 'hall');   // x -10.5..-3.5
+  addBox(7, ROOM.h, 0.1, 7, ROOM.h / 2, -13.58, wall, 'hall');    // x 3.5..10.5
 }
 
 function resize() {
@@ -400,8 +412,7 @@ function updateSit(dt) {
     // behind you, offscreen: the door shuts
     if (doorOpen) doorOpen = false;
     if (sit.t > 1) {
-      zoneHidden[1] = true;       // the first edition is deleted. offscreen. forever.
-      zoneHidden['hall'] = false; // and the rest of the building appears
+      zoneHidden['hall'] = false; // the rest of the building appears
       sit.state = 'expanding';
       sit.t = 0;
     }
@@ -439,12 +450,14 @@ function move(dt) {
   let nx = eye.x + vx * dt;
   let nz = eye.z + vz * dt;
 
-  // room bounds (rooms 1+2, and the hall once the room expands)
+  // room bounds. the rooms are 9 wide — the hall is 21, but only past the
+  // panel line. one big rectangle here is how people walked around room 2
+  // into open void and "through walls".
   const lim = 0.32;
-  const boundX = expanded ? 10.5 : ROOM.w / 2;
   const boundZmin = expanded ? -24 : -13.5;
-  nx = Math.max(-boundX + lim, Math.min(boundX - lim, nx));
   nz = Math.max(boundZmin + lim, Math.min(ROOM.d / 2 - lim, nz));
+  const boundX = (expanded && nz < -13.5) ? 10.5 : ROOM.w / 2;
+  nx = Math.max(-boundX + lim, Math.min(boundX - lim, nx));
 
   // everything solid: walls, furniture, and the door in its current state
   const rects = doorOpen
