@@ -138,11 +138,19 @@ const keys = {};
 const ROOM = { w: 9, h: 3.2, d: 9 };
 const DOOR = { x: 0, z: -4.5, w: 1.24, h: 2.2 };
 const BLOCKERS = [
-  { x1: -0.95, x2: 0.95, z1: -1.05, z2: 0.25, h: 0.83 },   // table (room 1) — standable
-  { x1: -0.32, x2: 0.32, z1: 0.85, z2: 1.5, h: 0.5 },      // chair (room 1) — standable
+  // the shared wall — solid, full height, except where the door is
+  { x1: -4.5, x2: -0.62, z1: -4.62, z2: -4.38, h: 3.2 },
+  { x1: 0.62, x2: 4.5, z1: -4.62, z2: -4.38, h: 3.2 },
+  // furniture — standable
+  { x1: -0.95, x2: 0.95, z1: -1.05, z2: 0.25, h: 0.83 },   // table (room 1)
+  { x1: -0.32, x2: 0.32, z1: 0.85, z2: 1.5, h: 0.5 },      // chair (room 1)
   { x1: -0.95, x2: 0.95, z1: -10.05, z2: -8.75, h: 0.83 }, // table (room 2)
   { x1: -0.32, x2: 0.32, z1: -10.45, z2: -9.9, h: 0.5 },   // chair (room 2)
 ];
+// the door itself: shut = the doorway is sealed. open = the swung slab stands
+// in room 2's corner, and you can walk through the doorway.
+const DOOR_SHUT = { x1: -0.62, x2: 0.62, z1: -4.62, z2: -4.38, h: 3.2 };
+const DOOR_OPEN = { x1: -1.35, x2: -0.42, z1: -5.95, z2: -4.4, h: 3.2 };
 let doorOpen = false;
 
 // the ceremony: buildup -> the most dramatic door opening ever -> settle
@@ -366,14 +374,13 @@ function move(dt) {
   const lim = 0.32;
   nx = Math.max(-ROOM.w / 2 + lim, Math.min(ROOM.w / 2 - lim, nx));
   nz = Math.max(-13.5 + lim, Math.min(ROOM.d / 2 - lim, nz));
-  // the shared wall: you may only cross where the door is
-  if (!doorOpen && nz < DOOR.z + lim && eye.z >= DOOR.z) nz = DOOR.z + lim;
-  if (!doorOpen && nz > DOOR.z - lim && eye.z <= DOOR.z) nz = DOOR.z - lim;
-  if (doorOpen && nz < DOOR.z + lim && nz > DOOR.z - lim && Math.abs(nx) > DOOR.w / 2 - lim) {
-    nz = eye.z; // you missed the doorway
-  }
 
-  for (const b of BLOCKERS) {
+  // everything solid: walls, furniture, and the door in its current state
+  const rects = doorOpen
+    ? BLOCKERS.concat([DOOR_OPEN])
+    : BLOCKERS.concat([DOOR_SHUT]);
+
+  for (const b of rects) {
     // furniture only blocks you while your feet are below its top — above it,
     // you are standing on it
     if (jumpY >= b.h - 0.12) continue;
@@ -399,7 +406,7 @@ function move(dt) {
 
   // the ground under your feet: the floor, or a table you landed on
   let groundY = 0;
-  for (const b of BLOCKERS) {
+  for (const b of rects) {
     const cx = (b.x1 + b.x2) / 2, cz = (b.z1 + b.z2) / 2;
     if (Math.abs(eye.x - cx) < (b.x2 - b.x1) / 2 && Math.abs(eye.z - cz) < (b.z2 - b.z1) / 2) {
       groundY = Math.max(groundY, b.h);
@@ -421,6 +428,62 @@ function move(dt) {
   // the door notices you
   const d = Math.hypot(eye.x - DOOR.x, eye.z - (DOOR.z + 1.2));
   if (ceremony.state === 'idle' && d < 2.1) startCeremony();
+
+  // your head is through the ceiling — welcome to the skybox. it is static.
+  setOutside(eye.y > 3.2);
+}
+
+/* --------------------------------------------------- the skybox is static */
+// stick your head out of the room and the world beyond it is television
+// static: grain on the eyes, hiss in the ears. come back in and the room
+// hums again.
+let outside = false;
+let noiseImg = null, staticCtx = null;
+
+function initStatic() {
+  const c = document.getElementById('static');
+  staticCtx = c.getContext('2d');
+  noiseImg = staticCtx.createImageData(c.width, c.height);
+  // the hiss: white noise through a highpass, gain 0 until you leave the room
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  const ac = new AC();
+  const len = Math.floor(ac.sampleRate * 2);
+  const buf = ac.createBuffer(1, len, ac.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const src = ac.createBufferSource();
+  src.buffer = buf; src.loop = true;
+  const hp = ac.createBiquadFilter();
+  hp.type = 'highpass'; hp.frequency.value = 700;
+  const g = ac.createGain();
+  g.gain.value = 0;
+  src.connect(hp); hp.connect(g); g.connect(ac.destination);
+  src.start();
+  initStatic.ctx = ac;
+  initStatic.gain = g;
+}
+
+function setOutside(v) {
+  if (v === outside) return;
+  outside = v;
+  document.getElementById('static').style.display = v ? 'block' : 'none';
+  if (initStatic.gain) {
+    initStatic.gain.gain.setTargetAtTime(v ? 0.3 : 0, initStatic.ctx.currentTime, 0.12);
+  }
+  if (startAmbience.audio) {
+    startAmbience.audio.volume = v ? 0 : 0.32;   // in the static there is no room hum
+  }
+}
+
+function drawStatic() {
+  const d = noiseImg.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const v = (Math.random() * 255) | 0;
+    d[i] = d[i + 1] = d[i + 2] = v;
+    d[i + 3] = 255;
+  }
+  staticCtx.putImageData(noiseImg, 0, 0);
 }
 
 function render() {
@@ -516,6 +579,7 @@ function init() {
 
   buildScene();
   resize();
+  initStatic();
   addEventListener('resize', resize);
 
   // Hello, slowly.
@@ -530,6 +594,7 @@ function init() {
     move(dt);
     updateCeremony(dt);
     render();
+    if (outside) drawStatic();
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
