@@ -158,6 +158,9 @@ const BLOCKERS = [
   { x1: -3.62, x2: -3.38, z1: -15.8, z2: -12, h: 3.2 },
   { x1: 3.38, x2: 3.62, z1: -24, z2: -17.2, h: 3.2 },
   { x1: 3.38, x2: 3.62, z1: -15.8, z2: -12, h: 3.2 },
+  // the hall's front wall, beside the room-2 opening (the old junction gaps)
+  { x1: -10.5, x2: -4.5, z1: -12.1, z2: -11.9, h: 3.2 },
+  { x1: 4.5, x2: 10.5, z1: -12.1, z2: -11.9, h: 3.2 },
 ];
 // the door itself: shut = the doorway is sealed. open = the swung slab stands
 // in room 2's corner, and you can walk through the doorway.
@@ -295,6 +298,11 @@ function buildScene() {
     addBox(0.1, ROOM.h, 3.8, px, ROOM.h / 2, -13.9, wall, 'hall');   // z -15.8..-12
     addBox(0.1, ROOM.h - 2.2, 1.4, px, 2.2 + (ROOM.h - 2.2) / 2, -16.5, wall, 'hall'); // lintel
   }
+
+  // the hall's front wall — everything except the opening into room 2.
+  // without these the junction wedges gape open at the skybox.
+  addBox(6, ROOM.h, 0.1, -7.25, ROOM.h / 2, -12, wall, 'hall');
+  addBox(6, ROOM.h, 0.1, 7.25, ROOM.h / 2, -12, wall, 'hall');
 }
 
 function resize() {
