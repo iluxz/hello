@@ -267,6 +267,10 @@ function updateCeremony(dt) {
   if (ceremony.state === 'idle') { flash.style.opacity = 0; return; }
   ceremony.t += dt;
 
+  // during the show the colors own the ENTIRE screen
+  const rgb = (v) => Math.max(0, Math.min(255, Math.round(v * 225)));
+  flash.style.background = `rgb(${rgb(tint[0])}, ${rgb(tint[1])}, ${rgb(tint[2])})`;
+
   if (ceremony.state === 'buildup') {
     // the air gets nervous
     shake = Math.min(0.6, shake + dt * 0.9);
@@ -304,11 +308,12 @@ function updateCeremony(dt) {
 }
 
 function doorModel() {
-  // hinge on the left edge, swinging away from the player
+  // hinge on the left edge, swinging away from the player.
+  // the slab sits from floor to lintel: center at door height, left edge at the hinge
   const hx = -DOOR.w / 2;
   return m4mul(
-    m4mul(m4trans(hx, DOOR.h / 2, DOOR.z), m4rotY(ceremony.angle)),
-    m4trans(-hx, -DOOR.h / 2, 0)
+    m4mul(m4trans(hx, 0, DOOR.z), m4rotY(ceremony.angle)),
+    m4mul(m4trans(DOOR.w / 2, 0, 0), m4trans(0, DOOR.h / 2, 0))
   );
 }
 

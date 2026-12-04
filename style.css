@@ -22,7 +22,7 @@ html, body { height: 100%; overflow: hidden; background: #f1f0ee; }
   font: 300 clamp(64px, 12vw, 190px)/1 Georgia, 'Times New Roman', serif;
   letter-spacing: .04em;
   color: rgba(40, 40, 48, 0);
-  transition: color 25s linear, opacity 2.5s ease;
+  transition: color 25s linear, opacity 1.2s ease;
   user-select: none;
 }
 
