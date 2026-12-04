@@ -145,13 +145,28 @@ const BLOCKERS = [
   { x1: -0.95, x2: 0.95, z1: -1.05, z2: 0.25, h: 0.83 },   // table (room 1)
   { x1: -0.32, x2: 0.32, z1: 0.85, z2: 1.5, h: 0.5 },      // chair (room 1)
   { x1: -0.95, x2: 0.95, z1: -10.05, z2: -8.75, h: 0.83 }, // table (room 2)
-  { x1: -0.32, x2: 0.32, z1: -10.45, z2: -9.9, h: 0.5 },   // chair (room 2)
+  { x1: -0.32, x2: 0.32, z1: -8.1, z2: -7.5, h: 0.5 },     // chair (room 2) — the chair
+  // the hall's furniture (unreachable until the room expands)
+  { x1: -7.95, x2: -6.05, z1: -19.05, z2: -17.75, h: 0.83 },
+  { x1: -0.95, x2: 0.95, z1: -19.05, z2: -17.75, h: 0.83 },
+  { x1: 6.05, x2: 7.95, z1: -19.05, z2: -17.75, h: 0.83 },
+  { x1: -7.32, x2: -6.68, z1: -17.1, z2: -16.5, h: 0.5 },
+  { x1: -0.32, x2: 0.32, z1: -17.1, z2: -16.5, h: 0.5 },
+  { x1: 6.68, x2: 7.32, z1: -17.1, z2: -16.5, h: 0.5 },
 ];
 // the door itself: shut = the doorway is sealed. open = the swung slab stands
 // in room 2's corner, and you can walk through the doorway.
 const DOOR_SHUT = { x1: -0.62, x2: 0.62, z1: -4.62, z2: -4.38, h: 3.2 };
 const DOOR_OPEN = { x1: -1.35, x2: -0.42, z1: -5.95, z2: -4.4, h: 3.2 };
 let doorOpen = false;
+let expanded = false;          // the room has expanded into the hall
+let wallPanels = [];
+let wallPanelShift = 0;        // how far the back wall panels have slid apart
+const zoneHidden = { hall: true };   // zone 1 = first edition (deletable)
+
+// the chair sequence: sit -> the door shuts -> first edition deleted -> the
+// room expands into the hall of rooms
+const sit = { state: 'none', t: 0 };
 
 // the ceremony: buildup -> the most dramatic door opening ever -> settle
 const ceremony = { state: 'idle', t: 0, hue: 0, angle: 0 };
@@ -183,11 +198,11 @@ function upload(geo) {
   };
 }
 
-function addBox(w, h, d, x, y, z, color) {
-  meshes.push({ geo: upload(boxGeo(w, h, d)), model: m4trans(x, y, z), color });
+function addBox(w, h, d, x, y, z, color, zone) {
+  meshes.push({ geo: upload(boxGeo(w, h, d)), model: m4trans(x, y, z), color, zone });
 }
-function addBlob(w, d, x, z) {
-  meshes.push({ geo: upload(quadGeo(w, d)), model: m4trans(x, 0.012, z), shadow: true });
+function addBlob(w, d, x, z, zone) {
+  meshes.push({ geo: upload(quadGeo(w, d)), model: m4trans(x, 0.012, z), shadow: true, zone });
 }
 
 function buildScene() {
@@ -197,20 +212,25 @@ function buildScene() {
   const wood = [0.5, 0.33, 0.19];
   const woodDark = [0.42, 0.27, 0.15];
 
-  const roomShell = (cz) => {
-    addBox(ROOM.w, 0.1, ROOM.d, 0, -0.05, cz, floorC);
-    addBox(ROOM.w, 0.1, ROOM.d, 0, ROOM.h + 0.05, cz, ceil);
-    addBox(0.1, ROOM.h, ROOM.d, -ROOM.w / 2, ROOM.h / 2, cz, wall);
-    addBox(0.1, ROOM.h, ROOM.d, ROOM.w / 2, ROOM.h / 2, cz, wall);
+  const roomShell = (cz, zone) => {
+    addBox(ROOM.w, 0.1, ROOM.d, 0, -0.05, cz, floorC, zone);
+    addBox(ROOM.w, 0.1, ROOM.d, 0, ROOM.h + 0.05, cz, ceil, zone);
+    addBox(0.1, ROOM.h, ROOM.d, -ROOM.w / 2, ROOM.h / 2, cz, wall, zone);
+    addBox(0.1, ROOM.h, ROOM.d, ROOM.w / 2, ROOM.h / 2, cz, wall, zone);
   };
-  roomShell(0);      // room 1
-  roomShell(-9);     // room 2
+  roomShell(0, 1);      // room 1 — first edition
+  roomShell(-9, 2);     // room 2 — second edition
 
   // the shared wall has a hole where the door lives
-  addBox(3.88, ROOM.h, 0.1, -2.56, ROOM.h / 2, DOOR.z, wall);
-  addBox(3.88, ROOM.h, 0.1, 2.56, ROOM.h / 2, DOOR.z, wall);
-  addBox(DOOR.w, ROOM.h - DOOR.h, 0.1, 0, DOOR.h + (ROOM.h - DOOR.h) / 2, DOOR.z, wall);
-  addBox(ROOM.w, ROOM.h, 0.1, 0, ROOM.h / 2, -13.5, wall); // room 2 back
+  addBox(3.88, ROOM.h, 0.1, -2.56, ROOM.h / 2, DOOR.z, wall, 2);
+  addBox(3.88, ROOM.h, 0.1, 2.56, ROOM.h / 2, DOOR.z, wall, 2);
+  addBox(DOOR.w, ROOM.h - DOOR.h, 0.1, 0, DOOR.h + (ROOM.h - DOOR.h) / 2, DOOR.z, wall, 2);
+
+  // room 2's back wall = two panels that slide apart when the room expands
+  wallPanels = [
+    { geo: upload(boxGeo(4.5, ROOM.h, 0.1)), color: wall, side: -1 },
+    { geo: upload(boxGeo(4.5, ROOM.h, 0.1)), color: wall, side: 1 },
+  ];
 
   // the door itself (its own mesh — it swings)
   doorMesh = { geo: upload(boxGeo(DOOR.w, DOOR.h, 0.09)), color: [0.32, 0.24, 0.19] };
@@ -218,21 +238,42 @@ function buildScene() {
   doorHandle = { geo: upload(boxGeo(0.06, 0.06, 0.16)), color: [0.75, 0.68, 0.45] };
 
   // furniture, twice, because second edition
-  const furnishing = (cz, flip) => {
+  const furnishing = (cz, zone) => {
     const tz = cz - 0.4;
-    addBox(1.9, 0.09, 1.05, 0, 0.78, tz, wood);
-    const leg = (ox, oz) => addBox(0.1, 0.78, 0.1, ox, 0.39, tz + oz, woodDark);
+    addBox(1.9, 0.09, 1.05, 0, 0.78, tz, wood, zone);
+    const leg = (ox, oz) => addBox(0.1, 0.78, 0.1, ox, 0.39, tz + oz, woodDark, zone);
     leg(-0.85, -0.42); leg(0.85, -0.42); leg(-0.85, 0.42); leg(0.85, 0.42);
-    const chz = cz + 1.18 * flip;
-    addBox(0.52, 0.07, 0.52, 0, 0.46, chz, wood);
-    addBox(0.52, 0.62, 0.07, 0, 0.78, chz + 0.23 * flip, wood);
-    const cleg = (ox, oz) => addBox(0.06, 0.46, 0.06, ox, 0.23, chz + oz, woodDark);
-    cleg(-0.2, -0.2 * flip); cleg(0.2, -0.2 * flip); cleg(-0.2, 0.2 * flip); cleg(0.2, 0.2 * flip);
-    addBlob(2.6, 1.7, 0, tz);
-    addBlob(1.05, 1.05, 0, chz);
+    const chz = cz + 1.18;
+    addBox(0.52, 0.07, 0.52, 0, 0.46, chz, wood, zone);
+    addBox(0.52, 0.62, 0.07, 0, 0.78, chz + 0.23, wood, zone);
+    const cleg = (ox, oz) => addBox(0.06, 0.46, 0.06, ox, 0.23, chz + oz, woodDark, zone);
+    cleg(-0.2, -0.2); cleg(0.2, -0.2); cleg(-0.2, 0.2); cleg(0.2, 0.2);
+    addBlob(2.6, 1.7, 0, tz, zone);
+    addBlob(1.05, 1.05, 0, chz, zone);
   };
   furnishing(0, 1);
-  furnishing(-9, -1);
+  furnishing(-9, 2);
+
+  // the hall beyond room 2's back wall — hidden until the room expands.
+  // three more rooms' worth of furniture, waiting politely.
+  const HZ = -18;
+  addBox(21, 0.1, 12, 0, -0.05, HZ, floorC, 'hall');
+  addBox(21, 0.1, 12, 0, ROOM.h + 0.05, HZ, ceil, 'hall');
+  addBox(0.1, ROOM.h, 12, -10.5, ROOM.h / 2, HZ, wall, 'hall');
+  addBox(0.1, ROOM.h, 12, 10.5, ROOM.h / 2, HZ, wall, 'hall');
+  addBox(21, ROOM.h, 0.1, 0, ROOM.h / 2, -24, wall, 'hall');
+  for (const hx of [-7, 0, 7]) {
+    addBox(1.9, 0.09, 1.05, hx, 0.78, HZ - 0.4, wood, 'hall');
+    const leg = (ox, oz) => addBox(0.1, 0.78, 0.1, hx + ox, 0.39, HZ - 0.4 + oz, woodDark, 'hall');
+    leg(-0.85, -0.42); leg(0.85, -0.42); leg(-0.85, 0.42); leg(0.85, 0.42);
+    const chz = HZ + 1.18;
+    addBox(0.52, 0.07, 0.52, hx, 0.46, chz, wood, 'hall');
+    addBox(0.52, 0.62, 0.07, hx, 0.78, chz + 0.23, wood, 'hall');
+    const cleg = (ox, oz) => addBox(0.06, 0.46, 0.06, hx + ox, 0.23, chz + oz, woodDark, 'hall');
+    cleg(-0.2, -0.2); cleg(0.2, -0.2); cleg(-0.2, 0.2); cleg(0.2, 0.2);
+    addBlob(2.6, 1.7, hx, HZ - 0.4, 'hall');
+    addBlob(1.05, 1.05, hx, chz, 'hall');
+  }
 }
 
 function resize() {
@@ -366,7 +407,62 @@ function doorModel() {
 }
 
 /* ------------------------------------------------------------------ think */
+/* ------------------------------------------------ the chair does everything */
+function startSit() {
+  if (sit.state !== 'none') return;
+  sit.state = 'seating';
+  sit.t = 0;
+  vx = 0; vz = 0;
+}
+
+function updateSit(dt) {
+  if (sit.state === 'none' || sit.state === 'done') return false;
+  sit.t += dt;
+
+  if (sit.state === 'seating') {
+    const k = Math.min(1, dt * 4);
+    eye.x += (0 - eye.x) * k;
+    eye.z += (-7.82 - eye.z) * k;
+    eye.y += (1.28 - eye.y) * k;
+    yaw += (0 - yaw) * k;
+    pitch += (-0.02 - pitch) * k;
+    jumpY = 0; vy = 0;
+    if (sit.t > 1.3) { sit.state = 'closing'; sit.t = 0; }
+    return true;
+  }
+
+  if (sit.state === 'closing') {
+    // behind you, offscreen: the door shuts
+    ceremony.angle *= Math.max(0, 1 - dt * 3);
+    if (sit.t > 1) {
+      ceremony.angle = 0;
+      doorOpen = false;
+      zoneHidden[1] = true;      // the first edition is deleted. offscreen. forever.
+      zoneHidden['hall'] = false; // and the rest of the building appears
+      sit.state = 'expanding';
+      sit.t = 0;
+    }
+    return true;
+  }
+
+  if (sit.state === 'expanding') {
+    // in front of you: the room opens up and the building reveals itself
+    const p = Math.min(1, sit.t / 2.6);
+    wallPanelShift = (1 - Math.pow(1 - p, 3)) * 11;
+    pitch += (0.06 - pitch) * Math.min(1, dt * 1.2);
+    if (sit.t > 3.2) {
+      sit.state = 'done';
+      expanded = true;
+      eye.y = 1.65;          // stand up. the building awaits.
+    }
+    return true;
+  }
+  return true;
+}
+
 function move(dt) {
+  if (updateSit(dt)) { setOutside(eye.y > 3.2); return; }
+
   const fwd = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0);
   const strafe = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
   const speed = 3.4;
@@ -380,10 +476,12 @@ function move(dt) {
   let nx = eye.x + vx * dt;
   let nz = eye.z + vz * dt;
 
-  // room bounds (both rooms, joined at the doorway)
+  // room bounds (rooms 1+2, and the hall once the room expands)
   const lim = 0.32;
-  nx = Math.max(-ROOM.w / 2 + lim, Math.min(ROOM.w / 2 - lim, nx));
-  nz = Math.max(-13.5 + lim, Math.min(ROOM.d / 2 - lim, nz));
+  const boundX = expanded ? 10.5 : ROOM.w / 2;
+  const boundZmin = expanded ? -24 : -13.5;
+  nx = Math.max(-boundX + lim, Math.min(boundX - lim, nx));
+  nz = Math.max(boundZmin + lim, Math.min(ROOM.d / 2 - lim, nz));
 
   // everything solid: walls, furniture, and the door in its current state
   const rects = doorOpen
@@ -439,8 +537,21 @@ function move(dt) {
   const d = Math.hypot(eye.x - DOOR.x, eye.z - (DOOR.z + 1.2));
   if (ceremony.state === 'idle' && d < 2.1) startCeremony();
 
+  // the chair invites you. it knows what it does.
+  const nearChair = Math.hypot(eye.x, eye.z + 7.82) < 1.5 && sit.state === 'none' && !expanded;
+  hintSay(nearChair ? 'press e to sit in the chair' : 'click to look around');
+  if (nearChair && keys['e']) startSit();
+
   // your head is through the ceiling — welcome to the skybox. it is static.
   setOutside(eye.y > 3.2);
+}
+
+let hintCache = '';
+function hintSay(t) {
+  if (t === hintCache) return;
+  hintCache = t;
+  const el = document.getElementById('hintMain');
+  if (el) el.textContent = t;
 }
 
 /* --------------------------------------------------- the skybox is static */
@@ -524,6 +635,7 @@ function render() {
   gl.uniform3f(loc.uTint, tint[0], tint[1], tint[2]);
 
   for (const m of meshes) {
+    if (m.hidden || (m.zone && zoneHidden[m.zone])) continue;
     if (m.shadow) continue;
     gl.uniformMatrix4fv(loc.uModel, false, m.model);
     gl.uniform3fv(loc.uColor, m.color);
@@ -537,6 +649,13 @@ function render() {
   gl.uniformMatrix4fv(loc.uModel, false, m4mul(dm, m4trans(DOOR.w / 2 - 0.18, 0, 0.1)));
   gl.uniform3fv(loc.uColor, doorHandle.color);
   drawMesh(doorHandle.geo, loc);
+  // room 2's back wall panels slide apart and the hall appears
+  for (const wp of wallPanels) {
+    gl.uniformMatrix4fv(loc.uModel, false,
+      m4trans(wp.side * (2.25 + wallPanelShift), ROOM.h / 2, -13.5));
+    gl.uniform3fv(loc.uColor, wp.color);
+    drawMesh(wp.geo, loc);
+  }
 
   gl.useProgram(sprog);
   gl.uniformMatrix4fv(sloc.uProj, false, proj);
@@ -545,7 +664,7 @@ function render() {
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   gl.depthMask(false);
   for (const m of meshes) {
-    if (!m.shadow) continue;
+    if (!m.shadow || (m.zone && zoneHidden[m.zone])) continue;
     gl.uniformMatrix4fv(sloc.uModel, false, m.model);
     drawMesh(m.geo, sloc);
   }
