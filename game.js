@@ -256,7 +256,16 @@ canvas.addEventListener('click', () => {
   canvas.requestPointerLock && canvas.requestPointerLock();
   document.getElementById('hint').classList.add('gone');
   startAmbience();
+  resumeStatic();
 });
+
+// browsers keep the static hiss muted until they see a gesture
+function resumeStatic() {
+  const ac = initStatic.ctx;
+  if (!ac) return;
+  if (ac.state === 'suspended') ac.resume().catch(() => {});
+  applyAudio();
+}
 
 // the room hums. the browser only lets sound start after a click, which is
 // convenient, because the first click is also how you commit to being here.
@@ -270,8 +279,9 @@ function startAmbience() {
   startAmbience.audio = a;
 }
 addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() === 'm' && startAmbience.audio) {
-    startAmbience.audio.muted = !startAmbience.audio.muted;
+  if (e.key.toLowerCase() === 'm' && (startAmbience.audio || initStatic.gain)) {
+    muted = !muted;
+    applyAudio();
   }
 });
 addEventListener('mousemove', (e) => {
@@ -438,6 +448,7 @@ function move(dt) {
 // static: grain on the eyes, hiss in the ears. come back in and the room
 // hums again.
 let outside = false;
+let muted = false;
 let noiseImg = null, staticCtx = null;
 
 function initStatic() {
@@ -468,11 +479,17 @@ function setOutside(v) {
   if (v === outside) return;
   outside = v;
   document.getElementById('static').style.display = v ? 'block' : 'none';
-  if (initStatic.gain) {
-    initStatic.gain.gain.setTargetAtTime(v ? 0.3 : 0, initStatic.ctx.currentTime, 0.12);
-  }
+  applyAudio();
+}
+
+// one mute switch for both worlds: room hum inside, static hiss outside
+function applyAudio() {
   if (startAmbience.audio) {
-    startAmbience.audio.volume = v ? 0 : 0.32;   // in the static there is no room hum
+    startAmbience.audio.muted = muted;
+    startAmbience.audio.volume = outside ? 0 : 0.32;
+  }
+  if (initStatic.gain) {
+    initStatic.gain.gain.value = muted ? 0 : (outside ? 0.3 : 0);
   }
 }
 
