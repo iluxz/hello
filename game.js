@@ -1,5 +1,6 @@
-// hello — a white room, a table, a chair.
-// raw webgl, no libraries. first person: wasd + mouse (pointer lock).
+// hello: second edition — a white room, a table, a chair, and a door with
+// absolutely no sense of restraint. raw webgl, no libraries.
+// first person: wasd + mouse (pointer lock).
 
 /* ------------------------------------------------------------------- mat4 */
 function m4id() { return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); }
@@ -35,8 +36,14 @@ function m4persp(fovy, aspect, near, far) {
   ]);
 }
 
+function hsv(h, s, v) {
+  h = ((h % 1) + 1) % 1;
+  const i = Math.floor(h * 6), f = h * 6 - i;
+  const p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
+  return [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][i % 6];
+}
+
 /* --------------------------------------------------------------- geometry */
-// axis-aligned box centered at origin
 function boxGeo(w, h, d) {
   const x = w / 2, y = h / 2, z = d / 2;
   const p = [], n = [], idx = [];
@@ -56,7 +63,6 @@ function boxGeo(w, h, d) {
   return { pos: new Float32Array(p), norm: new Float32Array(n), idx: new Uint16Array(idx) };
 }
 
-// flat quad on the xz plane (for soft shadows), with uv for the radial fade
 function quadGeo(w, d) {
   const x = w / 2, z = d / 2;
   return {
@@ -83,7 +89,7 @@ void main() {
 const FS = `
 precision mediump float;
 varying vec3 vN, vP;
-uniform vec3 uColor, uEye, uFog;
+uniform vec3 uColor, uEye, uFog, uTint;
 void main() {
   vec3 N = normalize(vN);
   vec3 L = normalize(vec3(0.35, 0.9, 0.3));
@@ -91,11 +97,10 @@ void main() {
   float sky = 0.5 + 0.5 * N.y;
   vec3 col = uColor * (0.64 + lambert * 0.4) * (0.86 + sky * 0.14);
   float dist = distance(uEye, vP);
-  float fog = smoothstep(8.0, 26.0, dist);
-  gl_FragColor = vec4(mix(col, uFog, fog), 1.0);
+  float fog = smoothstep(8.0, 30.0, dist);
+  gl_FragColor = vec4(mix(col, uFog, fog) * uTint, 1.0);
 }`;
 
-// soft blob shadow: a quad that fades out from its center
 const SVS = `
 attribute vec3 aPos;
 attribute vec2 aUV;
@@ -118,19 +123,31 @@ void main() {
 /* ------------------------------------------------------------------- state */
 let canvas, gl, prog, sprog, loc = {}, sloc = {};
 let meshes = [];        // { geo, model, color, shadow }
+let doorMesh = null;    // drawn with its own animated model
 let W = 0, H = 0, dpr = 1;
 
 const eye = { x: 0, y: 1.65, z: 3.1 };
 let yaw = 0, pitch = -0.06;
 let vx = 0, vz = 0;
 let bob = 0;
+let shake = 0;
 const keys = {};
 
-const ROOM = { w: 9, h: 3.2, d: 9 };   // x, y, z
+const ROOM = { w: 9, h: 3.2, d: 9 };
+const DOOR = { x: 0, z: -4.5, w: 1.24, h: 2.2 };
 const BLOCKERS = [
-  { x1: -0.95, x2: 0.95, z1: -1.05, z2: 0.25 },  // table
-  { x1: -0.32, x2: 0.32, z1: 0.85, z2: 1.5 },    // chair
+  { x1: -0.95, x2: 0.95, z1: -1.05, z2: 0.25 },   // table (room 1)
+  { x1: -0.32, x2: 0.32, z1: 0.85, z2: 1.5 },     // chair (room 1)
+  { x1: -0.95, x2: 0.95, z1: -10.05, z2: -8.75 }, // table (room 2)
+  { x1: -0.32, x2: 0.32, z1: -10.45, z2: -9.9 },  // chair (room 2)
 ];
+let doorOpen = false;
+let started2 = false;
+
+// the ceremony: buildup -> the most dramatic door opening ever -> settle
+const ceremony = { state: 'idle', t: 0, hue: 0, angle: 0 };
+const TINT_WHITE = [1, 1, 1];
+let tint = [1, 1, 1];
 
 /* ------------------------------------------------------------------- boot */
 function compile(src, type) {
@@ -171,30 +188,42 @@ function buildScene() {
   const wood = [0.5, 0.33, 0.19];
   const woodDark = [0.42, 0.27, 0.15];
 
-  // the room
-  addBox(ROOM.w, 0.1, ROOM.d, 0, -0.05, 0, floorC);            // floor
-  addBox(ROOM.w, 0.1, ROOM.d, 0, ROOM.h + 0.05, 0, ceil);      // ceiling
-  addBox(ROOM.w, ROOM.h, 0.1, 0, ROOM.h / 2, -ROOM.d / 2, wall); // back
-  addBox(ROOM.w, ROOM.h, 0.1, 0, ROOM.h / 2, ROOM.d / 2, wall);  // front
-  addBox(0.1, ROOM.h, ROOM.d, -ROOM.w / 2, ROOM.h / 2, 0, wall); // left
-  addBox(0.1, ROOM.h, ROOM.d, ROOM.w / 2, ROOM.h / 2, 0, wall);  // right
+  const roomShell = (cz) => {
+    addBox(ROOM.w, 0.1, ROOM.d, 0, -0.05, cz, floorC);
+    addBox(ROOM.w, 0.1, ROOM.d, 0, ROOM.h + 0.05, cz, ceil);
+    addBox(0.1, ROOM.h, ROOM.d, -ROOM.w / 2, ROOM.h / 2, cz, wall);
+    addBox(0.1, ROOM.h, ROOM.d, ROOM.w / 2, ROOM.h / 2, cz, wall);
+  };
+  roomShell(0);      // room 1
+  roomShell(-9);     // room 2
 
-  // the table
-  const tx = 0, tz = -0.4;
-  addBox(1.9, 0.09, 1.05, tx, 0.78, tz, wood);
-  const leg = (ox, oz) => addBox(0.1, 0.78, 0.1, tx + ox, 0.39, tz + oz, woodDark);
-  leg(-0.85, -0.42); leg(0.85, -0.42); leg(-0.85, 0.42); leg(0.85, 0.42);
+  // the shared wall has a hole where the door lives
+  addBox(3.88, ROOM.h, 0.1, -2.56, ROOM.h / 2, DOOR.z, wall);
+  addBox(3.88, ROOM.h, 0.1, 2.56, ROOM.h / 2, DOOR.z, wall);
+  addBox(DOOR.w, ROOM.h - DOOR.h, 0.1, 0, DOOR.h + (ROOM.h - DOOR.h) / 2, DOOR.z, wall);
+  addBox(ROOM.w, ROOM.h, 0.1, 0, ROOM.h / 2, -13.5, wall); // room 2 back
 
-  // the chair (facing the table)
-  const cx = 0, cz = 1.18;
-  addBox(0.52, 0.07, 0.52, cx, 0.46, cz, wood);
-  addBox(0.52, 0.62, 0.07, cx, 0.78, cz + 0.23, wood);   // backrest
-  const cleg = (ox, oz) => addBox(0.06, 0.46, 0.06, cx + ox, 0.23, cz + oz, woodDark);
-  cleg(-0.2, -0.2); cleg(0.2, -0.2); cleg(-0.2, 0.2); cleg(0.2, 0.2);
+  // the door itself (its own mesh — it swings)
+  doorMesh = { geo: upload(boxGeo(DOOR.w, DOOR.h, 0.09)), color: [0.32, 0.24, 0.19] };
+  // a small handle
+  addBox(0.06, 0.06, 0.16, DOOR.w / 2 - 0.18, 1.1, DOOR.z + 0.1, [0.75, 0.68, 0.45]);
 
-  // the shadows that make them sit
-  addBlob(2.6, 1.7, tx, tz);
-  addBlob(1.05, 1.05, cx, cz);
+  // furniture, twice, because second edition
+  const furnishing = (cz, flip) => {
+    const tz = cz - 0.4;
+    addBox(1.9, 0.09, 1.05, 0, 0.78, tz, wood);
+    const leg = (ox, oz) => addBox(0.1, 0.78, 0.1, ox, 0.39, tz + oz, woodDark);
+    leg(-0.85, -0.42); leg(0.85, -0.42); leg(-0.85, 0.42); leg(0.85, 0.42);
+    const chz = cz + 1.18 * flip;
+    addBox(0.52, 0.07, 0.52, 0, 0.46, chz, wood);
+    addBox(0.52, 0.62, 0.07, 0, 0.78, chz + 0.23 * flip, wood);
+    const cleg = (ox, oz) => addBox(0.06, 0.46, 0.06, ox, 0.23, chz + oz, woodDark);
+    cleg(-0.2, -0.2 * flip); cleg(0.2, -0.2 * flip); cleg(-0.2, 0.2 * flip); cleg(0.2, 0.2 * flip);
+    addBlob(2.6, 1.7, 0, tz);
+    addBlob(1.05, 1.05, 0, chz);
+  };
+  furnishing(0, 1);
+  furnishing(-9, -1);
 }
 
 function resize() {
@@ -225,6 +254,64 @@ addEventListener('mousemove', (e) => {
   pitch = Math.max(-1.5, Math.min(1.5, pitch));
 });
 
+/* -------------------------------------------------------- the ceremony */
+function startCeremony() {
+  if (ceremony.state !== 'idle') return;
+  ceremony.state = 'buildup';
+  ceremony.t = 0;
+  ceremony.hue = Math.random();
+}
+
+function updateCeremony(dt) {
+  const flash = document.getElementById('flash');
+  if (ceremony.state === 'idle') { flash.style.opacity = 0; return; }
+  ceremony.t += dt;
+
+  if (ceremony.state === 'buildup') {
+    // the air gets nervous
+    shake = Math.min(0.6, shake + dt * 0.9);
+    const pulse = Math.max(0, Math.sin(ceremony.t * 6)) ** 2;
+    flash.style.opacity = (pulse * 0.12).toFixed(3);
+    tint = [1 + pulse * 0.1, 1 + pulse * 0.1, 1 + pulse * 0.16];
+    if (ceremony.t >= 1.1) { ceremony.state = 'burst'; ceremony.t = 0; }
+    return;
+  }
+
+  if (ceremony.state === 'burst') {
+    // THE DOOR. THE COLORS. THE DRAMA.
+    shake = 1.6;
+    const p = Math.min(1, ceremony.t / 2.1);
+    ceremony.angle = 1.85 * (1 - Math.pow(1 - p, 3));   // eased swing
+    ceremony.hue += dt * 0.55;                           // rapid color cycling
+    tint = hsv(ceremony.hue, 0.62, 1.12);
+    const strobe = Math.max(0, Math.sin(ceremony.t * 21)) ** 3;
+    flash.style.opacity = (strobe * 0.62).toFixed(3);
+    if (ceremony.t >= 3.0) { ceremony.state = 'settle'; ceremony.t = 0; doorOpen = true; }
+    return;
+  }
+
+  if (ceremony.state === 'settle') {
+    shake = Math.max(0, shake - dt * 1.6);
+    const k = Math.min(1, dt * 2.2);
+    tint = [tint[0] + (1 - tint[0]) * k, tint[1] + (1 - tint[1]) * k, tint[2] + (1 - tint[2]) * k];
+    flash.style.opacity = Math.max(0, 0.3 - ceremony.t * 0.4);
+    if (ceremony.t >= 1.4) {
+      ceremony.state = 'done';
+      tint = [1, 1, 1];
+      flash.style.opacity = 0;
+    }
+  }
+}
+
+function doorModel() {
+  // hinge on the left edge, swinging away from the player
+  const hx = -DOOR.w / 2;
+  return m4mul(
+    m4mul(m4trans(hx, DOOR.h / 2, DOOR.z), m4rotY(ceremony.angle)),
+    m4trans(-hx, -DOOR.h / 2, 0)
+  );
+}
+
 /* ------------------------------------------------------------------ think */
 function move(dt) {
   const fwd = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0);
@@ -240,56 +327,80 @@ function move(dt) {
   let nx = eye.x + vx * dt;
   let nz = eye.z + vz * dt;
 
-  // room bounds
+  // room bounds (both rooms, joined at the doorway)
   const lim = 0.32;
   nx = Math.max(-ROOM.w / 2 + lim, Math.min(ROOM.w / 2 - lim, nx));
-  nz = Math.max(-ROOM.d / 2 + lim, Math.min(ROOM.d / 2 - lim, nz));
+  nz = Math.max(-13.5 + lim, Math.min(ROOM.d / 2 - lim, nz));
+  // the shared wall: you may only cross where the door is
+  if (!doorOpen && nz < DOOR.z + lim && eye.z >= DOOR.z) nz = DOOR.z + lim;
+  if (!doorOpen && nz > DOOR.z - lim && eye.z <= DOOR.z) nz = DOOR.z - lim;
+  if (doorOpen && nz < DOOR.z + lim && nz > DOOR.z - lim && Math.abs(nx) > DOOR.w / 2 - lim) {
+    nz = eye.z; // you missed the doorway
+  }
 
-  // furniture: slide along the edges
   for (const b of BLOCKERS) {
     if (nx > b.x1 - lim && nx < b.x2 + lim && nz > b.z1 - lim && nz < b.z2 + lim) {
-      const pushLeft = Math.abs(nx - (b.x1 - lim));
-      const pushRight = Math.abs((b.x2 + lim) - nx);
-      const pushUp = Math.abs(nz - (b.z1 - lim));
-      const pushDown = Math.abs((b.z2 + lim) - nz);
-      const min = Math.min(pushLeft, pushRight, pushUp, pushDown);
-      if (min === pushLeft) nx = b.x1 - lim;
-      else if (min === pushRight) nx = b.x2 + lim;
-      else if (min === pushUp) nz = b.z1 - lim;
+      const dl = Math.abs(nx - (b.x1 - lim));
+      const dr = Math.abs((b.x2 + lim) - nx);
+      const du = Math.abs(nz - (b.z1 - lim));
+      const dd = Math.abs((b.z2 + lim) - nz);
+      const min = Math.min(dl, dr, du, dd);
+      if (min === dl) nx = b.x1 - lim;
+      else if (min === dr) nx = b.x2 + lim;
+      else if (min === du) nz = b.z1 - lim;
       else nz = b.z2 + lim;
     }
   }
   eye.x = nx;
   eye.z = nz;
 
-  // head bob sells the walking
   const moving = Math.hypot(vx, vz);
   bob += dt * (4 + moving * 1.6);
   eye.y = 1.65 + Math.sin(bob * 2) * 0.017 * Math.min(1, moving / speed);
+
+  // the door notices you
+  const d = Math.hypot(eye.x - DOOR.x, eye.z - (DOOR.z + 1.2));
+  if (ceremony.state === 'idle' && d < 2.1) startCeremony();
+
+  // second edition begins
+  if (eye.z < -5.2 && !started2) {
+    started2 = true;
+    document.getElementById('hello').style.opacity = 0;
+    document.getElementById('hello2').style.opacity = 1;
+  }
 }
 
 function render() {
-  const proj = m4persp(Math.PI / 3.1, W / H, 0.05, 60);
-  const view = m4mul(m4mul(m4rotX(-pitch), m4rotY(-yaw)), m4trans(-eye.x, -eye.y, -eye.z));
+  const shx = shake ? (Math.random() - 0.5) * shake * 0.06 : 0;
+  const shy = shake ? (Math.random() - 0.5) * shake * 0.06 : 0;
+  const proj = m4persp(Math.PI / 3.1, W / H, 0.05, 80);
+  const view = m4mul(
+    m4mul(m4rotX(-pitch), m4rotY(-yaw)),
+    m4trans(-(eye.x + shx), -(eye.y + shy), -eye.z)
+  );
 
-  gl.clearColor(0.945, 0.94, 0.933, 1);
+  gl.clearColor(0.945 * tint[0], 0.94 * tint[1], 0.933 * tint[2], 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);
 
-  // solids
   gl.useProgram(prog);
   gl.uniformMatrix4fv(loc.uProj, false, proj);
   gl.uniformMatrix4fv(loc.uView, false, view);
   gl.uniform3f(loc.uEye, eye.x, eye.y, eye.z);
   gl.uniform3f(loc.uFog, 0.945, 0.94, 0.933);
+  gl.uniform3f(loc.uTint, tint[0], tint[1], tint[2]);
+
   for (const m of meshes) {
     if (m.shadow) continue;
     gl.uniformMatrix4fv(loc.uModel, false, m.model);
     gl.uniform3fv(loc.uColor, m.color);
     drawMesh(m.geo, loc);
   }
+  // the door, mid-swing
+  gl.uniformMatrix4fv(loc.uModel, false, doorModel());
+  gl.uniform3fv(loc.uColor, doorMesh.color);
+  drawMesh(doorMesh.geo, loc);
 
-  // shadows (last, blended)
   gl.useProgram(sprog);
   gl.uniformMatrix4fv(sloc.uProj, false, proj);
   gl.uniformMatrix4fv(sloc.uView, false, view);
@@ -333,7 +444,7 @@ function init() {
   gl.attachShader(prog, compile(FS, gl.FRAGMENT_SHADER));
   gl.linkProgram(prog);
   gl.useProgram(prog);
-  ['uProj', 'uView', 'uModel', 'uColor', 'uEye', 'uFog'].forEach((n) => { loc[n] = gl.getUniformLocation(prog, n); });
+  ['uProj', 'uView', 'uModel', 'uColor', 'uEye', 'uFog', 'uTint'].forEach((n) => { loc[n] = gl.getUniformLocation(prog, n); });
   loc.aPos = gl.getAttribLocation(prog, 'aPos');
   loc.aNorm = gl.getAttribLocation(prog, 'aNorm');
 
@@ -360,6 +471,7 @@ function init() {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     move(dt);
+    updateCeremony(dt);
     render();
     requestAnimationFrame(frame);
   };

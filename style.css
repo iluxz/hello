@@ -1,13 +1,18 @@
-/* hello */
+/* hello: second edition */
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { height: 100%; overflow: hidden; background: #f1f0ee; }
 
 #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
 
-/* the room feels a touch too small. good. */
 .vignette {
   position: fixed; inset: 0; pointer-events: none; z-index: 2;
   background: radial-gradient(ellipse at center, transparent 52%, rgba(40, 40, 48, 0.16) 100%);
+}
+
+/* the strobe for the door ceremony */
+#flash {
+  position: fixed; inset: 0; pointer-events: none; z-index: 5;
+  background: #fff; opacity: 0;
 }
 
 #hello {
@@ -17,8 +22,26 @@ html, body { height: 100%; overflow: hidden; background: #f1f0ee; }
   font: 300 clamp(64px, 12vw, 190px)/1 Georgia, 'Times New Roman', serif;
   letter-spacing: .04em;
   color: rgba(40, 40, 48, 0);
-  transition: color 25s linear;
+  transition: color 25s linear, opacity 2.5s ease;
   user-select: none;
+}
+
+#hello2 {
+  position: fixed; inset: 0; z-index: 3;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; pointer-events: none;
+  opacity: 0; transition: opacity 12s linear;
+  user-select: none;
+}
+#hello2 .big {
+  font: 300 clamp(70px, 13vw, 210px)/1 Georgia, 'Times New Roman', serif;
+  letter-spacing: .04em;
+  color: rgba(40, 40, 48, .85);
+}
+#hello2 .sub {
+  font: 400 clamp(13px, 1.8vw, 22px)/1 Consolas, monospace;
+  letter-spacing: .62em; text-indent: .62em;
+  color: rgba(40, 40, 48, .5);
 }
 
 #hint {
@@ -31,5 +54,5 @@ html, body { height: 100%; overflow: hidden; background: #f1f0ee; }
   transition: opacity 1.2s ease;
   user-select: none;
 }
-#hint .dim { font-size: 11px; color: rgba(50, 50, 60, .45); }
+#hint .dim { font-size: 11px; color: rgba(40, 40, 50, .45); }
 #hint.gone { opacity: 0; }
