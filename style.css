@@ -4,11 +4,119 @@ html, body { height: 100%; overflow: hidden; background: #f1f0ee; }
 
 #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
 
+/* the menu. stanley's typographic soul, gta's skeleton. the building waits. */
+#menu {
+  position: fixed; inset: 0; z-index: 8; display: none;
+  color: #f4f2ee;
+  background: rgba(14, 15, 18, 0.34);
+  backdrop-filter: blur(11px) saturate(0.92) brightness(0.74);
+  -webkit-backdrop-filter: blur(11px) saturate(0.92) brightness(0.74);
+}
+.menu-side {
+  position: absolute; top: 0; bottom: 0; left: 0;
+  width: min(430px, 44vw);
+  padding: 44px 52px;
+  background: linear-gradient(180deg, rgba(15, 16, 19, 0.84), rgba(15, 16, 19, 0.58));
+}
+.menu-logo {
+  font: 300 21px Georgia, serif; letter-spacing: .2em;
+  color: rgba(244, 242, 238, 0.8);
+}
+.menu-title { margin: 36px 0 52px; }
+.menu-title span {
+  display: block; font: italic 400 17px Georgia, serif;
+  color: rgba(244, 242, 238, 0.72);
+}
+.menu-title b {
+  display: block; margin-top: 5px;
+  font: 600 47px/1 Georgia, serif; letter-spacing: .04em;
+}
+.menu-list { display: flex; flex-direction: column; gap: 12px; }
+.menu-item {
+  all: unset; cursor: pointer;
+  font: 400 27px/1.5 Georgia, serif;
+  color: rgba(244, 242, 238, 0.82);
+  padding: 5px 12px; border-radius: 6px;
+  transition: color .15s ease, background .15s ease, transform .15s ease;
+}
+.menu-item i {
+  display: inline-block; width: 32px; font-style: normal;
+  font-size: 16px; opacity: .65; vertical-align: 2px;
+}
+.menu-item:hover, .menu-item.selected {
+  color: #fff; background: rgba(255, 255, 255, 0.09);
+  transform: translateX(5px);
+}
+.menu-info {
+  position: absolute; top: 46px; right: 56px; bottom: 46px;
+  width: min(420px, 40vw);
+}
+.menu-where {
+  text-align: right; text-transform: uppercase;
+  font: italic 600 15px Georgia, serif; letter-spacing: .22em;
+  color: #e8739f;
+}
+.menu-panel { margin-top: 30px; font: 400 15.5px/2 Georgia, serif; color: rgba(244, 242, 238, 0.82); }
+.menu-panel .menu-dim { color: rgba(244, 242, 238, 0.52); font-size: 13.5px; }
+.menu-panel .menu-hint { font-size: 17px; }
+.menu-toggle {
+  all: unset; cursor: pointer;
+  font: 400 17px Georgia, serif; color: #fff;
+  padding: 7px 16px; border-radius: 6px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.menu-toggle:hover { background: rgba(255, 255, 255, 0.18); }
+
+/* the note. a paper holds the screen and something is on it. */
+#note {
+  position: fixed; inset: 0; z-index: 6; display: none;
+  align-items: center; justify-content: center;
+  background: rgba(18, 18, 22, 0.42);
+}
+#note .paper {
+  width: min(74vmin, 560px); min-height: min(70vmin, 620px);
+  background: linear-gradient(160deg, #fbf9f3, #f1ede2);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.25);
+  transform: rotate(-1.1deg);
+  display: flex; align-items: center; justify-content: center;
+  padding: 7%;
+}
+#note img {
+  width: 100%; height: auto;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+#note .ptext {
+  width: 100%;
+  font: 400 17.5px/2 Georgia, serif;
+  color: #33302b; text-align: left;
+}
+#note .ptext p { margin: 0 0 1.1em; }
+#note .ptext p:last-child { margin-bottom: 0; }
+#note .ptext b { font-weight: 600; color: #201d19; }
+
 /* the skybox beyond the room. it is television static. */
 #static {
   position: fixed; inset: 0; width: 100%; height: 100%;
   z-index: 2; display: none; pointer-events: none;
   image-rendering: pixelated;
+}
+
+/* under the surface. everything is blue and slow. */
+#water {
+  position: fixed; inset: 0; z-index: 2; display: none; pointer-events: none;
+  background: linear-gradient(180deg, rgba(46, 110, 168, 0.3), rgba(10, 38, 84, 0.52));
+  backdrop-filter: blur(1.4px) saturate(1.15);
+  -webkit-backdrop-filter: blur(1.4px) saturate(1.15);
+}
+#water::after {
+  content: ''; position: absolute; inset: -60%;
+  background: repeating-linear-gradient(112deg,
+    rgba(170, 214, 255, 0.07) 0 60px, rgba(170, 214, 255, 0) 60px 150px);
+  animation: waterDrift 11s linear infinite;
+}
+@keyframes waterDrift {
+  from { transform: translateX(0); }
+  to { transform: translateX(190px); }
 }
 
 .vignette {

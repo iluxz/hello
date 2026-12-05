@@ -1,0 +1,99 @@
+/* hello map editor — a dark bench for a bright world */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; background: #17181c; font: 13px/1.5 system-ui, sans-serif; color: #dfe1e6; }
+
+#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+
+#top {
+  position: fixed; top: 0; left: 0; right: 0; height: 46px; z-index: 10;
+  display: flex; align-items: center; gap: 7px; padding: 0 12px;
+  background: rgba(20, 21, 26, 0.94);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.brand { font: 600 15px Georgia, serif; letter-spacing: .04em; margin-right: 6px; color: #fff; }
+.brand b { font-weight: 300; opacity: .7; }
+#mapName {
+  width: 150px; padding: 5px 9px; border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.06);
+  color: #fff; outline: none;
+}
+#mapName:focus { border-color: rgba(120, 170, 255, 0.5); }
+button {
+  padding: 6px 11px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.07); color: #e6e8ee;
+  cursor: pointer; font-size: 12.5px;
+}
+button:hover { background: rgba(255, 255, 255, 0.15); }
+button.hot { background: #3d6be0; border-color: #3d6be0; color: #fff; }
+button.hot:hover { background: #4f7cf0; }
+button.active { background: rgba(90, 140, 250, 0.35); border-color: rgba(120, 170, 255, 0.55); color: #fff; }
+.vr { width: 1px; height: 22px; background: rgba(255, 255, 255, 0.12); margin: 0 3px; }
+.gap { flex: 1; }
+
+/* the right-click menu: the world offers to build where you point */
+#ctxmenu {
+  position: fixed; z-index: 40; min-width: 180px;
+  background: rgba(24, 25, 31, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9px; padding: 5px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+}
+#ctxmenu button {
+  display: block; width: 100%; text-align: left;
+  padding: 7px 11px; border: none; background: none; color: #e6e8ee;
+  border-radius: 6px; font-size: 12.5px;
+}
+#ctxmenu button:hover { background: rgba(120, 160, 255, 0.22); }
+#ctxmenu .sep { height: 1px; background: rgba(255, 255, 255, 0.1); margin: 4px 6px; }
+
+#left, #right {
+  position: fixed; top: 58px; bottom: 44px; z-index: 9;
+  width: 250px; overflow-y: auto;
+  background: rgba(20, 21, 26, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px; padding: 10px;
+}
+#left { left: 12px; }
+#right { right: 12px; width: 268px; }
+.head {
+  font: 600 11px system-ui, sans-serif; text-transform: uppercase;
+  letter-spacing: .12em; color: rgba(223, 225, 230, 0.5);
+  margin: 2px 2px 9px;
+}
+
+.row {
+  padding: 6px 8px; border-radius: 6px; cursor: pointer;
+  color: rgba(223, 225, 230, 0.85); font-size: 12.5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.row:hover { background: rgba(255, 255, 255, 0.07); }
+.row.sel { background: rgba(80, 130, 240, 0.3); color: #fff; }
+.row.spawn { color: #7fd0ff; }
+
+.field { display: flex; align-items: center; gap: 6px; margin: 5px 2px; }
+.field label { width: 52px; color: rgba(223, 225, 230, 0.55); font-size: 11.5px; }
+.field input[type="number"], .field input[type="text"], .field select {
+  flex: 1; min-width: 0; padding: 4px 7px; border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.06);
+  color: #fff; outline: none; font-size: 12px;
+}
+.field input[type="color"] { width: 42px; height: 26px; border: none; background: none; cursor: pointer; }
+.field input[type="checkbox"] { accent-color: #4f7cf0; }
+.trio { display: flex; gap: 5px; flex: 1; }
+.trio input { width: 100%; }
+
+#help {
+  position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 10;
+  font-size: 11.5px; color: rgba(223, 225, 230, 0.55);
+  background: rgba(20, 21, 26, 0.85); padding: 5px 14px; border-radius: 999px;
+  white-space: nowrap;
+}
+
+#status {
+  position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 20;
+  padding: 7px 16px; border-radius: 8px; font-size: 12.5px;
+  background: rgba(60, 190, 110, 0.92); color: #fff;
+  opacity: 0; transition: opacity .25s ease; pointer-events: none;
+}
+#status.show { opacity: 1; }
+#status.bad { background: rgba(220, 80, 80, 0.92); }

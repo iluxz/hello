@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hello Map Editor</title>
+<link rel="icon" type="image/png" href="assets/hello.png?v=1">
+<link rel="stylesheet" href="editor.css?v=1">
+</head>
+<body>
+
+<canvas id="gl"></canvas>
+
+<div id="top">
+  <span class="brand">Hello <b>editor</b></span>
+  <input id="mapName" value="untitled" spellcheck="false" title="the map's name">
+  <button data-tool="move" class="active">move</button>
+  <button data-tool="resize">resize</button>
+  <button data-tool="rotate">rotate</button>
+  <span class="vr"></span>
+  <button data-add="box">+ box</button>
+  <button data-add="door">+ door</button>
+  <button data-add="water">+ water</button>
+  <button id="btnDup">duplicate</button>
+  <button id="btnDel">delete</button>
+  <button id="btnUndo">undo</button>
+  <span class="gap"></span>
+  <button id="btnSave" class="hot">save to game</button>
+  <button id="btnTest">test play</button>
+  <button id="btnExport">export</button>
+  <button id="btnImport">import</button>
+  <button id="btnGrid">grid</button>
+  <button id="btnFog">fog</button>
+</div>
+
+<div id="left">
+  <div class="head">things in the world</div>
+  <div id="list"></div>
+</div>
+
+<div id="right">
+  <div class="head" id="propHead">nothing selected</div>
+  <div id="props"></div>
+</div>
+
+<div id="help">right-click: build here &middot; shift-click: multi &middot; drag the arrows &middot; 1/2/3: move/resize/rotate &middot; ctrl+z: undo &middot; ctrl+a: all &middot; wasd: fly &middot; q/e: up/down &middot; del: delete</div>
+<div id="status"></div>
+<input type="file" id="file" accept=".mapdat,.json" style="display:none">
+
+<script src="engine.js?v=1"></script>
+<script src="editor.js?v=1"></script>
+</body>
+</html>

@@ -4,22 +4,53 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hello</title>
-<link rel="stylesheet" href="style.css">
+<link rel="icon" type="image/png" href="assets/hello.png?v=1">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
 <canvas id="gl"></canvas>
 <canvas id="static" width="256" height="144"></canvas>
+<div id="water"></div>
 
 <div class="vignette"></div>
+
+<div id="menu">
+  <div class="menu-side">
+    <div class="menu-logo">Hello</div>
+    <div class="menu-title">
+      <span>you are playing</span>
+      <b>HELLO</b>
+    </div>
+    <nav class="menu-list">
+      <button class="menu-item selected" data-act="begin"><i>&#9654;</i>begin</button>
+      <button class="menu-item" data-act="restart"><i>&#8635;</i>restart</button>
+      <button class="menu-item" data-act="options"><i>&#9881;</i>options</button>
+      <button class="menu-item" data-act="credits"><i>&#9998;</i>credits</button>
+      <button class="menu-item" data-act="quit"><i>&#9211;</i>quit</button>
+    </nav>
+  </div>
+  <div class="menu-info">
+    <div class="menu-where" id="menuWhere">the first edition</div>
+    <div class="menu-panel" id="menuPanel"></div>
+  </div>
+</div>
+
+<div id="note">
+  <div class="paper" id="notePaper">
+    <img src="assets/2-apples.gif" alt="">
+  </div>
+</div>
 
 <div id="hello">Hello</div>
 
 <div id="hint">
   <p id="hintMain">click to look around</p>
-  <p class="dim">wasd + space · there is a door · m mutes · esc releases the mouse</p>
+  <p class="dim">wasd + space &middot; ctrl crouches &middot; shift sinks &middot; there is a door &middot; m mutes &middot; esc releases the mouse</p>
 </div>
 
-<script src="game.js"></script>
+<script src="engine.js?v=4"></script>
+<script src="game.js?v=4"></script>
 </body>
 </html>
+
