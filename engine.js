@@ -757,6 +757,7 @@ const player = {
   eyeHeight: 1.65,    // where the head currently is — it dips when crouched
   standH: 1.65,
   crouchH: 0.98,
+  crouchLatch: false, // tapped into place — crouched until tapped again
   // sound hooks. the engine notices the events; the world decides the sounds.
   onStep: null, onJump: null, onLand: null,
   stepAcc: 0,
@@ -772,9 +773,9 @@ const player = {
   move(dt, bounds) {
     const { fwd, strafe } = input.axes();
     const sinY = Math.sin(this.yaw), cosY = Math.cos(this.yaw);
-    // ctrl crouches (like every fps). c is the alias for anyone who likes
-    // their tabs too much to risk ctrl+w.
-    const crouching = !!(input.keys.c || input.keys.control);
+    // ctrl taps latch the crouch (the game owns the latch), holding c still
+    // ducks. nobody should ever hold ctrl while walking — ctrl+w eats tabs.
+    const crouching = this.crouchLatch || !!input.keys.c || !!input.keys.control;
     const wantX = (-sinY * fwd + cosY * strafe) * this.speed;
     const wantZ = (-cosY * fwd - sinY * strafe) * this.speed;
 

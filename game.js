@@ -32,6 +32,34 @@ function closeNote() {
   document.getElementById('note').style.display = 'none';
 }
 
+/* --------------------------------------------------------- crouch latching */
+// ctrl taps latch the crouch: tap once and stay low, walk with plain wasd,
+// tap again to stand. nobody should ever hold ctrl while walking — ctrl+w
+// closes tabs and chrome will not let a page stop it. the beforeunload guard
+// below is the one thing that does.
+let ctrlDownAt = 0, ctrlMoved = false;
+
+function holdCrouchKeys() {
+  addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    if (k === 'control') {
+      ctrlDownAt = performance.now();
+      ctrlMoved = false;
+      // while ctrl is down, closing the tab asks first. this is the only
+      // thing on the web that survives ctrl+w.
+      window.onbeforeunload = (ev) => { ev.preventDefault(); return true; };
+    }
+    if (['w', 'a', 's', 'd', ' '].includes(k) && input.keys.control) ctrlMoved = true;
+  });
+  addEventListener('keyup', (e) => {
+    if (e.key.toLowerCase() !== 'control') return;
+    window.onbeforeunload = null;
+    if (!ctrlMoved && performance.now() - ctrlDownAt < 700) {
+      player.crouchLatch = !player.crouchLatch;
+    }
+  });
+}
+
 /* ------------------------------------------------------------- interaction */
 // everything that answers to e lives here: the chair, the note, signs,
 // keycards, doors that want something from you.
@@ -52,7 +80,7 @@ function armKeyboardLock() {
 // the building can wait. opens on startup and on escape.
 const MENU_ITEMS = ['begin', 'restart', 'options', 'credits', 'quit'];
 const MENU_PANELS = {
-  begin: '<p class="menu-hint">wasd &mdash; move<br>space &mdash; jump / rise<br>ctrl &mdash; crouch<br>shift &mdash; sink<br>e &mdash; interact<br>m &mdash; mute<br>esc &mdash; this menu</p><p class="menu-dim">click the room to look around.</p>',
+  begin: '<p class="menu-hint">wasd &mdash; move<br>space &mdash; jump / rise<br>ctrl &mdash; crouch (tap it)<br>shift &mdash; sink<br>e &mdash; interact<br>m &mdash; mute<br>esc &mdash; this menu</p><p class="menu-dim">click the room to look around.</p>',
   restart: '<p>the building returns to its first edition.</p><p class="menu-dim">nothing you saw will remember you.</p>',
   options: '<button class="menu-toggle" id="soundToggle">sound: on</button>',
   credits: '<p>hello &mdash; a white room, a table, a chair.</p><p class="menu-dim">a game by lux, built with opencode.<br>ambience: the whiterooms.<br>the sea: scourge of the sea, calamity mod ost.<br>foley: bigsoundbank, cc0.<br>everything else is generated the moment it is needed.</p>',
@@ -487,7 +515,7 @@ function buildTutorial() {
   // the four lessons, written down where you cannot miss them
   sign(5.1, -14.9, Math.PI / 2,
     '<p>you pressed e to read this. that is <b>interacting</b>. it is most of the job.</p>' +
-    '<p>the gap in this wall is low. hold <b>ctrl</b> (or c) to crouch through it.</p>' +
+    '<p>the gap in this wall is low. tap <b>ctrl</b> to crouch and stay low (tap again to stand), or hold <b>c</b>.</p>' +
     '<p>there is a keycard hidden in this room. find it before you leave.</p>');
   sign(7.3, -20.7, 0,
     '<p>a grate. locked.</p>' +
@@ -858,6 +886,7 @@ function init() {
   const canvas = document.getElementById('gl');
   if (!Eng.renderer.init(canvas)) { document.body.textContent = 'no webgl'; return; }
   Eng.input.attach(canvas);
+  holdCrouchKeys();
 
   Eng.makeTextures();
   initStatic();
